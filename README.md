@@ -1,4 +1,4 @@
-# meso-pi v1.0.3
+# meso-pi v1.0.4
 
 Submit your weather station's readings to the **Midwest Meso Reporting** app
 (https://weather-reporter-midwestmesoproject.replit.app/) automatically,
@@ -68,8 +68,8 @@ curl -fsSL https://raw.githubusercontent.com/ClutchandCooffical/meso-pi/main/ins
 Or install from a downloaded tarball:
 
 ```sh
-tar xzf meso-pi-v1.0.3.tar.gz
-cd meso-pi-v1.0.3
+tar xzf meso-pi-v1.0.4.tar.gz
+cd meso-pi-v1.0.4
 ./install.sh            # installs to /home/pi/meso
 ./install.sh /opt/meso  # or another directory
 ```
@@ -291,6 +291,14 @@ first.
 
 ## Version history
 
+- **v1.0.4 (Dec 5, 2026)** — Calm-wind fix. The Meso API rejects a null
+  `windDirection` with HTTP 400 "Invalid weather data": every calm submit
+  Nov 30-Dec 5 failed, every windy submit succeeded (12/12). When the
+  station is calm, `build_payload()` now sends the last submitted wind
+  direction (from `state/meso-last.json`) instead of null. The old
+  `map_wind_direction()` comment claiming the API accepts null was wrong
+  and is corrected. No config or cron change; upgrade is one file
+  (`scripts/mesocommon.py`).
 - **v1.0.3 (Nov 22, 2026)** — SQLite station source. New `SOURCE=sqlite`
   reads the latest archive record straight from the WeeWX database
   (`WEEWX_DB`, default `/var/lib/weewx/weewx.sdb`, read-only) instead of

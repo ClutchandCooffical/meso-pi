@@ -499,9 +499,13 @@ def map_condition(text):
 def map_wind_direction(label, speed):
     """Map a station wind-direction label onto a Meso 16-point label.
 
-    Returns None when calm (speed 0 or no usable direction); the API
-    accepts a null windDirection, matching what the web form sends when
-    the dropdown has no Calm option.
+    Returns None when calm (speed 0 or no usable direction). Note: the
+    Meso API rejects a null windDirection with HTTP 400 "Invalid
+    weather data" (proven Dec 5, 2026: every calm submit Nov 30-Dec 5
+    failed, every windy submit succeeded, 12/12). The earlier comment
+    claiming the API accepts null was wrong. Callers must not send the
+    None through: build_payload() falls back to the last submitted
+    direction (last_submitted_wind_direction) instead.
     """
     if speed == 0:
         return None
@@ -520,6 +524,24 @@ def map_wind_direction(label, speed):
         return None
 
 
+def last_submitted_wind_direction(cfg):
+    """Wind direction from the most recent successful submission.
+
+    The Meso API rejects a null windDirection (HTTP 400), so when the
+    station is calm there is no current direction to send. The last
+    submitted direction is the most recent direction the API accepted;
+    it is the best available answer for a calm reading (the direction
+    the wind was last coming from). Returns None when there is no prior
+    submission or it holds no valid 16-point direction.
+    """
+    state = read_json_file(cfg.get("STATE_FILE") or "", {}) or {}
+    values = state.get("values") or {}
+    direction = values.get("windDirection")
+    if isinstance(direction, str) and direction in COMPASS_16:
+        return direction
+    return None
+
+
 def rainfall_duration_hours(now=None):
     """Rainfall-duration option closest to elapsed time since midnight local.
 
@@ -534,12 +556,17 @@ def rainfall_duration_hours(now=None):
 def build_payload(cfg, st, now=None):
     """Build the POST /api/weather JSON body from config + station reading."""
     now = now or datetime.now(timezone.utc)
+    direction = map_wind_direction(st.get("wdir", ""), st["wspd"])
+    if direction is None:
+        # Calm (or unusable direction label): the API rejects a null
+        # windDirection, so send the last submitted direction instead.
+        direction = last_submitted_wind_direction(cfg)
     payload = {
         "wxid": cfg["WXID"],
         "temperature": st["temp"],
         "humidity": st["humidity"],
         "windSpeed": st["wspd"],
-        "windDirection": map_wind_direction(st.get("wdir", ""), st["wspd"]),
+        "windDirection": direction,
         "conditions": map_condition(st.get("cond", "")),
         "barometricPressure": st["pressure"],
         "rainfallAmount": st["rain"],
